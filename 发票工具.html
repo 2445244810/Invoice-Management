@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>发票PDF拼接工具 - 纵向双张+虚线</title>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f0f2f5;
+            color: #333;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+        header h1 {
+            font-size: 24px;
+            color: #1a1a1a;
+            margin-bottom: 6px;
+        }
+        header p {
+            font-size: 14px;
+            color: #888;
+        }
+        .main-layout {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+        .left-panel {
+            flex: 1;
+            min-width: 0;
+        }
+        .right-panel {
+            width: 320px;
+            flex-shrink: 0;
+        }
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 14px;
+            color: #1a1a1a;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .upload-zone {
+            border: 2px dashed #d0d5dd;
+            border-radius: 10px;
+            padding: 32px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #fafbfc;
+        }
+        .upload-zone:hover {
+            border-color: #4f7df3;
+            background: #f5f7ff;
+        }
+        .upload-zone.dragover {
+            border-color: #4f7df3;
+            background: #eef2ff;
+        }
+        .upload-zone .icon {
+            font-size: 36px;
+            margin-bottom: 8px;
+        }
+        .upload-zone p {
+            font-size: 14px;
+            color: #666;
+        }
+        .upload-zone .hint {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 4px;
+        }
+        #fileInput { display: none; }
+
+        .file-list {
+            margin-top: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+        .file-item .name {
+            color: #333;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 200px;
+        }
+        .file-item .tag {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-left: 6px;
+            font-weight: 600;
+        }
+        .file-item .tag-first {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        .file-item .remove {
+            color: #e74c3c;
+            cursor: pointer;
+            font-size: 12px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+        .file-item .remove:hover {
+            background: #fee;
+        }
+
+        .preview-area {
+            background: #e8e8e8;
+            border-radius: 10px;
+            padding: 20px;
+            min-height: 400px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+        .preview-page-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .preview-page {
+            background: #fff;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+            width: 420px;
+            height: 594px;
+            position: relative;
+            overflow: hidden;
+        }
+        .preview-page canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .preview-label {
+            font-size: 12px;
+            color: #888;
+            margin-top: 4px;
+        }
+        .empty-preview {
+            color: #aaa;
+            font-size: 14px;
+            padding: 60px 0;
+            text-align: center;
+        }
+
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+            font-size: 14px;
+        }
+        .setting-row label {
+            color: #555;
+        }
+        select, input[type="number"] {
+            padding: 6px 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+            width: 140px;
+            outline: none;
+        }
+        select:focus, input:focus {
+            border-color: #4f7df3;
+        }
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 14px;
+            font-size: 14px;
+            color: #555;
+            cursor: pointer;
+        }
+        .checkbox-row input {
+            width: 16px;
+            height: 16px;
+            accent-color: #4f7df3;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn-primary {
+            background: #4f7df3;
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: #3d6ce0;
+        }
+        .btn-primary:disabled {
+            background: #b0c0e0;
+            cursor: not-allowed;
+        }
+        .btn-secondary {
+            background: #f0f2f5;
+            color: #555;
+            margin-top: 8px;
+        }
+        .btn-secondary:hover {
+            background: #e4e6e9;
+        }
+
+        .progress {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #4f7df3;
+            text-align: center;
+            min-height: 20px;
+        }
+
+        .stats {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #eee;
+            font-size: 13px;
+            color: #666;
+            text-align: center;
+        }
+        .stats strong {
+            color: #1a1a1a;
+        }
+
+        @media (max-width: 900px) {
+            .main-layout { flex-direction: column; }
+            .right-panel { width: 100%; }
+            .preview-page { width: 300px; height: 424px; }
+        }
+    </style>
+<base target="_blank">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📄 发票PDF拼接工具</h1>
+            <p>将多张发票纵向排列在A4纸上，自动添加虚线裁剪线，导出合并PDF</p>
+        </header>
+
+        <div class="main-layout">
+            <div class="left-panel">
+                <div class="card">
+                    <div class="card-title">📁 添加发票</div>
+                    <div class="upload-zone" id="uploadZone">
+                        <div class="icon">📂</div>
+                        <p>点击选择或拖拽PDF发票到此处</p>
+                        <div class="hint">支持多选，自动按文件名排序。第1张自动居中单页，其余纵向双张</div>
+                    </div>
+                    <input type="file" id="fileInput" accept=".pdf" multiple>
+                    <div class="file-list" id="fileList"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">👁️ 预览</div>
+                    <div class="preview-area" id="previewArea">
+                        <div class="empty-preview">请先添加发票文件</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <div class="card">
+                    <div class="card-title">⚙️ 排版设置</div>
+                    <div class="setting-row">
+                        <label>每页发票数</label>
+                        <select id="perPage">
+                            <option value="2" selected>2张（纵向排列）</option>
+                            <option value="1">1张（单页）</option>
+                        </select>
+                    </div>
+                    <div class="setting-row">
+                        <label>输出纸张</label>
+                        <select id="paperSize">
+                            <option value="A4" selected>A4 (210×297mm)</option>
+                        </select>
+                    </div>
+                    <div class="checkbox-row">
+                        <input type="checkbox" id="addDashedLine" checked>
+                        <label for="addDashedLine">添加虚线裁剪线</label>
+                    </div>
+                    <div class="checkbox-row">
+                        <input type="checkbox" id="autoSort" checked>
+                        <label for="autoSort">按文件名自动排序</label>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">💾 导出</div>
+                    <button class="btn btn-primary" id="exportBtn" disabled>
+                        ⬇️ 导出合并PDF
+                    </button>
+                    <button class="btn btn-secondary" id="clearBtn">
+                        🗑️ 清空全部
+                    </button>
+                    <div class="progress" id="progress"></div>
+                    <div class="stats" id="stats"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+        const { PDFDocument, rgb } = PDFLib;
+
+        let files = [];
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileList = document.getElementById('fileList');
+        const previewArea = document.getElementById('previewArea');
+        const exportBtn = document.getElementById('exportBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const progress = document.getElementById('progress');
+        const stats = document.getElementById('stats');
+        const addDashedLine = document.getElementById('addDashedLine');
+        const autoSort = document.getElementById('autoSort');
+        const perPage = document.getElementById('perPage');
+
+        const A4_WIDTH = 595.28;
+        const A4_HEIGHT = 841.89;
+
+        uploadZone.addEventListener('click', () => fileInput.click());
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const dropped = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf');
+            handleFiles(dropped);
+        });
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(Array.from(e.target.files));
+            fileInput.value = '';
+        });
+
+        function handleFiles(newFiles) {
+            files = [...files, ...newFiles.map(f => ({ file: f, id: Date.now() + Math.random() }))];
+            if (autoSort.checked) {
+                files.sort((a, b) => a.file.name.localeCompare(b.file.name, 'zh-CN'));
+            }
+            updateUI();
+        }
+
+        function removeFile(id) {
+            files = files.filter(f => f.id !== id);
+            updateUI();
+        }
+
+        clearBtn.addEventListener('click', () => {
+            files = [];
+            updateUI();
+        });
+
+        autoSort.addEventListener('change', () => {
+            if (autoSort.checked) {
+                files.sort((a, b) => a.file.name.localeCompare(b.file.name, 'zh-CN'));
+                updateUI();
+            }
+        });
+
+        perPage.addEventListener('change', updateUI);
+        addDashedLine.addEventListener('change', updateUI);
+
+        function updateUI() {
+            renderFileList();
+            renderPreview();
+            exportBtn.disabled = files.length === 0;
+            const pp = parseInt(perPage.value);
+            // 第1张单独1页，其余按每页pp张
+            const effectivePages = files.length > 0 ? (1 + Math.max(0, Math.ceil((files.length - 1) / pp))) : 0;
+            stats.innerHTML = files.length > 0
+                ? `共 <strong>${files.length}</strong> 张发票，预计 <strong>${effectivePages}</strong> 页（第1张居中单页）`
+                : '';
+        }
+
+        function renderFileList() {
+            fileList.innerHTML = files.map((f, i) => `
+                <div class="file-item">
+                    <span style="display:flex;align-items:center;gap:8px;">
+                        <span style="color:#4f7df3;font-weight:600;">${i + 1}</span>
+                        <span class="name">${escapeHtml(f.file.name)}</span>
+                        ${i === 0 ? '<span class="tag tag-first">居中</span>' : ''}
+                    </span>
+                    <span class="remove" onclick="window._removeFile(${f.id})">删除</span>
+                </div>
+            `).join('');
+        }
+        window._removeFile = removeFile;
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function pdfPageToPngBytes(arrayBuffer, renderScale = 2.5) {
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const page = await pdf.getPage(1);
+            const viewport = page.getViewport({ scale: renderScale });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            return new Uint8Array(await blob.arrayBuffer());
+        }
+
+        // 计算页面分组：第1张单独一页，其余每pp张一页
+        function getPageGroups() {
+            const pp = parseInt(perPage.value);
+            const groups = [];
+            if (files.length === 0) return groups;
+            // 第1张单独一页（居中）
+            groups.push([files[0]]);
+            // 其余按pp张分组
+            for (let i = 1; i < files.length; i += pp) {
+                groups.push(files.slice(i, i + pp));
+            }
+            return groups;
+        }
+
+        async function renderPreview() {
+            if (files.length === 0) {
+                previewArea.innerHTML = '<div class="empty-preview">请先添加发票文件</div>';
+                return;
+            }
+            previewArea.innerHTML = '<div class="empty-preview">正在生成预览...</div>';
+
+            const groups = getPageGroups();
+            const pagesToShow = Math.min(groups.length, 3);
+
+            let html = '';
+            for (let p = 0; p < pagesToShow; p++) {
+                const isFirst = p === 0 && groups[p].length === 1 && groups.length > 1;
+                html += `
+                    <div class="preview-page-wrap">
+                        <div class="preview-page">
+                            <canvas id="previewCanvas${p}" width="420" height="594"></canvas>
+                        </div>
+                        <div class="preview-label">
+                            第 ${p + 1} 页 / 共 ${groups.length} 页
+                            ${isFirst ? '（居中单页）' : ''}
+                        </div>
+                    </div>
+                `;
+            }
+            if (groups.length > pagesToShow) {
+                html += `<div class="preview-label">... 还有 ${groups.length - pagesToShow} 页未显示</div>`;
+            }
+            previewArea.innerHTML = html;
+
+            for (let p = 0; p < pagesToShow; p++) {
+                const canvas = document.getElementById(`previewCanvas${p}`);
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, 420, 594);
+
+                const pageFiles = groups[p];
+                const isFirstPage = p === 0 && pageFiles.length === 1 && files.length > 1;
+
+                if (isFirstPage) {
+                    // 第一张：单页居中，占满整个页面
+                    try {
+                        const arrayBuffer = await pageFiles[0].file.arrayBuffer();
+                        const pngBytes = await pdfPageToPngBytes(arrayBuffer, 1.5);
+                        const blob = new Blob([pngBytes], { type: 'image/png' });
+                        const url = URL.createObjectURL(blob);
+                        const img = await new Promise((resolve, reject) => {
+                            const im = new Image();
+                            im.onload = () => resolve(im);
+                            im.onerror = reject;
+                            im.src = url;
+                        });
+
+                        const scale = Math.min(420 / img.width, 594 / img.height) * 0.92;
+                        const w = img.width * scale;
+                        const h = img.height * scale;
+                        const x = (420 - w) / 2;
+                        const y = (594 - h) / 2;
+                        ctx.drawImage(img, x, y, w, h);
+                        URL.revokeObjectURL(url);
+                    } catch (e) {
+                        ctx.fillStyle = '#fee';
+                        ctx.fillRect(20, 20, 380, 554);
+                        ctx.fillStyle = '#c00';
+                        ctx.font = '14px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('预览失败', 210, 297);
+                    }
+                } else {
+                    // 其余：纵向双张（或用户设置的数量）
+                    const pp = pageFiles.length; // 当前页实际文件数
+                    const slotHeight = 594 / pp;
+
+                    for (let i = 0; i < pageFiles.length; i++) {
+                        const yOffset = i * slotHeight;
+                        try {
+                            const arrayBuffer = await pageFiles[i].file.arrayBuffer();
+                            const pngBytes = await pdfPageToPngBytes(arrayBuffer, 1.5);
+                            const blob = new Blob([pngBytes], { type: 'image/png' });
+                            const url = URL.createObjectURL(blob);
+                            const img = await new Promise((resolve, reject) => {
+                                const im = new Image();
+                                im.onload = () => resolve(im);
+                                im.onerror = reject;
+                                im.src = url;
+                            });
+
+                            const scale = Math.min(420 / img.width, slotHeight / img.height) * 0.95;
+                            const w = img.width * scale;
+                            const h = img.height * scale;
+                            const x = (420 - w) / 2;
+                            const y = yOffset + (slotHeight - h) / 2;
+                            ctx.drawImage(img, x, y, w, h);
+                            URL.revokeObjectURL(url);
+                        } catch (e) {
+                            ctx.fillStyle = '#fee';
+                            ctx.fillRect(10, yOffset + 10, 400, slotHeight - 20);
+                            ctx.fillStyle = '#c00';
+                            ctx.font = '12px sans-serif';
+                            ctx.textAlign = 'center';
+                            ctx.fillText('预览失败', 210, yOffset + slotHeight / 2);
+                        }
+                    }
+
+                    // 虚线（只在多文件页且勾选时画）
+                    if (addDashedLine.checked && pp > 1) {
+                        for (let i = 1; i < pp; i++) {
+                            const lineY = i * slotHeight;
+                            ctx.beginPath();
+                            ctx.setLineDash([8, 6]);
+                            ctx.strokeStyle = '#999';
+                            ctx.lineWidth = 1;
+                            ctx.moveTo(20, lineY);
+                            ctx.lineTo(400, lineY);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                        }
+                    }
+                }
+            }
+        }
+
+        exportBtn.addEventListener('click', async () => {
+            if (files.length === 0) return;
+            exportBtn.disabled = true;
+            progress.textContent = '正在处理，请稍候...';
+
+            try {
+                const mergedPdf = await PDFDocument.create();
+                const groups = getPageGroups();
+
+                for (let p = 0; p < groups.length; p++) {
+                    progress.textContent = `正在处理第 ${p + 1} / ${groups.length} 页...`;
+                    const newPage = mergedPdf.addPage([A4_WIDTH, A4_HEIGHT]);
+                    const pageFiles = groups[p];
+                    const isFirstPage = p === 0 && pageFiles.length === 1 && files.length > 1;
+
+                    if (isFirstPage) {
+                        // 第一张：单页居中
+                        const arrayBuffer = await pageFiles[0].file.arrayBuffer();
+                        const pngBytes = await pdfPageToPngBytes(arrayBuffer, 2.5);
+                        const pngImage = await mergedPdf.embedPng(pngBytes);
+
+                        const origW = pngImage.width;
+                        const origH = pngImage.height;
+                        const scale = Math.min(A4_WIDTH / origW, A4_HEIGHT / origH) * 0.92;
+                        const drawW = origW * scale;
+                        const drawH = origH * scale;
+                        const x = (A4_WIDTH - drawW) / 2;
+                        const y = (A4_HEIGHT - drawH) / 2;
+
+                        newPage.drawImage(pngImage, { x, y, width: drawW, height: drawH });
+                    } else {
+                        // 其余：纵向排列
+                        const slotHeight = A4_HEIGHT / pageFiles.length;
+
+                        for (let i = 0; i < pageFiles.length; i++) {
+                            const arrayBuffer = await pageFiles[i].file.arrayBuffer();
+                            const pngBytes = await pdfPageToPngBytes(arrayBuffer, 2.5);
+                            const pngImage = await mergedPdf.embedPng(pngBytes);
+
+                            const origW = pngImage.width;
+                            const origH = pngImage.height;
+                            const scale = Math.min(A4_WIDTH / origW, slotHeight / origH) * 0.95;
+                            const drawW = origW * scale;
+                            const drawH = origH * scale;
+                            const x = (A4_WIDTH - drawW) / 2;
+                            const y = i === 0
+                                ? A4_HEIGHT - slotHeight + (slotHeight - drawH) / 2
+                                : (slotHeight - drawH) / 2;
+
+                            newPage.drawImage(pngImage, { x, y, width: drawW, height: drawH });
+                        }
+
+                        // 虚线
+                        if (addDashedLine.checked && pageFiles.length > 1) {
+                            for (let i = 1; i < pageFiles.length; i++) {
+                                const lineY = i * slotHeight;
+                                newPage.drawLine({
+                                    start: { x: 30, y: lineY },
+                                    end: { x: A4_WIDTH - 30, y: lineY },
+                                    color: rgb(0.5, 0.5, 0.5),
+                                    thickness: 1,
+                                    dashArray: [6, 4],
+                                });
+                            }
+                        }
+                    }
+                }
+
+                const pdfBytes = await mergedPdf.save();
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `发票合并_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                progress.textContent = '✅ 导出成功！';
+                setTimeout(() => { progress.textContent = ''; }, 3000);
+            } catch (err) {
+                console.error(err);
+                progress.textContent = '❌ 导出失败: ' + err.message;
+            } finally {
+                exportBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
